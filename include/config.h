@@ -10,6 +10,4 @@
 #define PINO_TRANSMISSOR 7
 #define PINO_RECEPTOR 6
 
-#define VELOCIDADE_MONITOR 115200
-
 #endif
