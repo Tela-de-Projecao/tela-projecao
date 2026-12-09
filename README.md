@@ -31,11 +31,9 @@ Os componentes previstos para o desenvolvimento são:
 
 - **Microcontrolador:** responsável pelo processamento e controle do sistema.
 - **Botões:** utilizados para enviar os comandos de abertura e fechamento.
-- **LEDs ou relés:** utilizados para representar ou realizar o acionamento do motor.
+- **LEDs:** utilizados para representar ou realizar o acionamento do motor.
 - **Display LCD:** responsável por apresentar o estado atual da tela.
-- **Sensor ultrassônico HC-SR04 (opcional):** utilizado para identificar a posição da tela.
-- **Microswitch (opcional):** utilizado como sensor de fim de curso para identificar os limites de movimentação.
-- **Potenciômetro (simulação):** poderá representar a posição da tela durante os testes.
+- **Sensor infravermelho:** para acompanhar o movimento da tela
 
 ## Regras de funcionamento
 
