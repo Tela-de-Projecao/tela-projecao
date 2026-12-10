@@ -1,3 +1,5 @@
+
+https://github.com/user-attachments/assets/80546fe2-3d66-4b13-9e43-6516dadd832d
 # TELA DE PROJEÇÃO
 
 # Controle Automatizado de Tela de Projeção
@@ -57,3 +59,12 @@ Como funcionalidade adicional, será possível integrar uma IHM (Interface Homem
 O resultado esperado é um sistema simples e funcional que permita ao professor controlar a tela de projeção diretamente de sua mesa, sem precisar interromper a explicação ou se deslocar até um interruptor.
 
 Dessa forma, o projeto busca facilitar o cotidiano dos professores, reduzir interrupções durante as aulas e tornar o uso dos equipamentos de projeção mais prático e eficiente.
+
+
+## RESULTADO FINAL:
+
+
+
+
+
+
