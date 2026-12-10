@@ -1,5 +1,5 @@
 
-https://github.com/user-attachments/assets/80546fe2-3d66-4b13-9e43-6516dadd832d
+
 # TELA DE PROJEÇÃO
 
 # Controle Automatizado de Tela de Projeção
@@ -63,7 +63,7 @@ Dessa forma, o projeto busca facilitar o cotidiano dos professores, reduzir inte
 
 ## RESULTADO FINAL:
 
-
+https://github.com/user-attachments/assets/80546fe2-3d66-4b13-9e43-6516dadd832d
 
 
 
