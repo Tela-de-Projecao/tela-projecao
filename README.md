@@ -24,9 +24,6 @@ Durante o funcionamento, o sistema acompanhará a posição da tela e apresentar
 - `ABERTA` — quando a tela estiver totalmente aberta.
 - `FECHADA` — quando a tela estiver totalmente recolhida.
 - `EM MOVIMENTO` — enquanto a tela estiver subindo ou descendo.
-
-Também será implementado um intertravamento lógico para impedir que os comandos de subir e descer sejam executados simultaneamente, evitando conflitos no acionamento do motor.
-
 ## Componentes utilizados
 
 Os componentes previstos para o desenvolvimento são:
@@ -35,8 +32,8 @@ Os componentes previstos para o desenvolvimento são:
 - **Botões:** utilizados para enviar os comandos de abertura e fechamento.
 - **LEDs:** utilizados para representar ou realizar o acionamento do motor.
 - **Display LCD:** responsável por apresentar o estado atual da tela.
-- **Sensor infravermelho:** para acompanhar o movimento da tela
-
+- **Receptor:** Copia o sinal do controle da tela
+- **Transmissor:** Transmite o sinal copiado assim agindo como um controle
 ## Regras de funcionamento
 
 O sistema deverá respeitar algumas regras para garantir seu funcionamento correto:
