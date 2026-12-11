@@ -62,6 +62,6 @@ Dessa forma, o projeto busca facilitar o cotidiano dos professores, reduzir inte
 
 https://github.com/user-attachments/assets/80546fe2-3d66-4b13-9e43-6516dadd832d
 
-
+## DOCUMENTAÇÃO: https://docs.google.com/document/d/1i7TS_0sK39ZKb0bu8n65Rief7urp0Uun/edit?usp=sharing&ouid=117862244775197710178&rtpof=true&sd=true
 
 
