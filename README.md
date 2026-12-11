@@ -2,8 +2,6 @@
 
 # TELA DE PROJEÇÃO
 
-# Controle Automatizado de Tela de Projeção
-
 ## Sobre o projeto
 
 Este projeto consiste no desenvolvimento de um sistema para automatizar o controle de abertura e fechamento de telas de projeção utilizadas em salas de aula.
