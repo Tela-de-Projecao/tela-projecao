@@ -894,6 +894,19 @@ void executarComandoRemoto(
     const String& comando
 ) {
 
+// Intertravamento: bloqueia a inversao durante o movimento.
+// O comando PARAR permanece disponivel.
+
+
+if ((comando == "SUBIR" && estadoAtual == TELA_DESCENDO) ||
+    (comando == "DESCER" && estadoAtual == TELA_SUBINDO)) {
+
+
+    Serial.println("Comando bloqueado: pare a tela antes de inverter o sentido.");
+    return;
+}
+
+
     if (comando == "DESCER") {
 
         if (
