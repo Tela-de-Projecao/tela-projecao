@@ -1,3 +1,5 @@
+
+
 # TELA DE PROJEÇÃO
 
 # Controle Automatizado de Tela de Projeção
@@ -22,9 +24,6 @@ Durante o funcionamento, o sistema acompanhará a posição da tela e apresentar
 - `ABERTA` — quando a tela estiver totalmente aberta.
 - `FECHADA` — quando a tela estiver totalmente recolhida.
 - `EM MOVIMENTO` — enquanto a tela estiver subindo ou descendo.
-
-Também será implementado um intertravamento lógico para impedir que os comandos de subir e descer sejam executados simultaneamente, evitando conflitos no acionamento do motor.
-
 ## Componentes utilizados
 
 Os componentes previstos para o desenvolvimento são:
@@ -33,8 +32,8 @@ Os componentes previstos para o desenvolvimento são:
 - **Botões:** utilizados para enviar os comandos de abertura e fechamento.
 - **LEDs:** utilizados para representar ou realizar o acionamento do motor.
 - **Display LCD:** responsável por apresentar o estado atual da tela.
-- **Sensor infravermelho:** para acompanhar o movimento da tela
-
+- **Receptor:** Copia o sinal do controle da tela
+- **Transmissor:** Transmite o sinal copiado assim agindo como um controle
 ## Regras de funcionamento
 
 O sistema deverá respeitar algumas regras para garantir seu funcionamento correto:
@@ -57,3 +56,12 @@ Como funcionalidade adicional, será possível integrar uma IHM (Interface Homem
 O resultado esperado é um sistema simples e funcional que permita ao professor controlar a tela de projeção diretamente de sua mesa, sem precisar interromper a explicação ou se deslocar até um interruptor.
 
 Dessa forma, o projeto busca facilitar o cotidiano dos professores, reduzir interrupções durante as aulas e tornar o uso dos equipamentos de projeção mais prático e eficiente.
+
+
+## RESULTADO FINAL:
+
+https://github.com/user-attachments/assets/80546fe2-3d66-4b13-9e43-6516dadd832d
+
+## DOCUMENTAÇÃO: https://docs.google.com/document/d/1i7TS_0sK39ZKb0bu8n65Rief7urp0Uun/edit?usp=sharing&ouid=117862244775197710178&rtpof=true&sd=true
+
+
