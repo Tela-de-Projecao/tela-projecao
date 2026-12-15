@@ -81,14 +81,27 @@ const uint8_t PINO_LED_VERMELHO = 16;
 const uint8_t PINO_BOTAO = 0;
 const uint8_t PINO_BOTAOA = 46;
 const uint8_t PINO_BOTAOB = 10;
+const uint8_t PINO_BOTAOMODO = 11;
 const uint8_t PINO_LCD_SDA = 8;
 const uint8_t PINO_LCD_SCL = 9;
 
-const uint8_t ENDERECO_DA_MINHA_TELA[
+const uint8_t ENDERECO_DA_TELA_UM[
+    TelaProjecaoRF::TAMANHO_ENDERECO
+] =
+{
+    0xCD, 0x4B, 0xF6, 0x01, 0x00
+};
+
+const uint8_t ENDERECO_DA_TELA_DOIS[
     TelaProjecaoRF::TAMANHO_ENDERECO
 ] = {
     0xCD, 0x4E, 0x0A, 0x01, 0x00
 };
+
+//* ENDEREÇOS DAS TELAS 
+//* TELA 1 - 0xCD, 0x4B, 0xF6, 0x01, 0x00
+//* TELA 2 - 0xCD, 0x4E, 0x0A, 0x01, 0x00
+//? É possível escolher controlar apenas uma das telas comentando o trecho em que a tela não usada aparece
 
 LiquidCrystal_I2C lcd(0x27, 16, 2);
 TelaProjecaoRF telaRF(PINO_TX, PINO_RX);
@@ -103,15 +116,17 @@ enum EstadoTela {
     TELA_PARADA
 };
 
-EstadoTela estadoAtual = TELA_NO_TOPO;
-EstadoTela proximoMovimento = TELA_DESCENDO;
+// Cada tela possui estado e temporizador proprios.
+EstadoTela estadoTela[2] = { TELA_NO_TOPO, TELA_NO_TOPO };
+unsigned long inicioMovimentoTela[2] = { 0, 0 };
+
+enum ModoOperacao { MODO_CONJUNTO = 0, MODO_TELA1 = 1, MODO_TELA2 = 2 };
+ModoOperacao modoAtual = MODO_CONJUNTO;
 
 const unsigned long ATRASO_DEBOUNCE_MS = 50;
 
 unsigned long ultimoPisca = 0;
 bool estadoPisca = false;
-
-unsigned long inicioMovimento = 0;
 
 const unsigned long TEMPO_CURSO_MS = 15000;
 
@@ -160,6 +175,13 @@ void executarComandoRemoto(
 );
 
 void atualizarLEDs();
+const char* nomeModo(ModoOperacao modo);
+void atualizarLCDModo(const char* status = "Sistema pronto");
+void definirModo(ModoOperacao novoModo);
+void alterarModo();
+void enviarComandoParaTela(uint8_t indice, const char* comando);
+bool telaSelecionada(uint8_t indice);
+void atualizarEstadoResumo();
 
 
 
@@ -173,6 +195,7 @@ void setup() {
     pinMode(PINO_BOTAO, INPUT_PULLUP);
     pinMode(PINO_BOTAOA, INPUT_PULLUP);
     pinMode(PINO_BOTAOB, INPUT_PULLUP);
+    pinMode(PINO_BOTAOMODO, INPUT_PULLUP);
 
     Wire.begin(PINO_LCD_SDA, PINO_LCD_SCL);
 
@@ -221,6 +244,10 @@ void loop() {
 
     if (botaoFoiPressionado(2, PINO_BOTAO)) {
         executarComandoRemoto("PARAR");
+    }
+
+    if (botaoFoiPressionado(3, PINO_BOTAOMODO)) {
+        alterarModo();
     }
 
     atualizarLEDs();
@@ -719,12 +746,12 @@ void escreverLCD(
     const char* linha1,
     const char* linha2
 ) {
-
+    // A primeira linha fica reservada para mostrar sempre o modo ativo.
+    (void)linha1;
     lcd.clear();
-
     lcd.setCursor(0, 0);
-    lcd.print(linha1);
-
+    lcd.print("MODO: ");
+    lcd.print(nomeModo(modoAtual));
     lcd.setCursor(0, 1);
     lcd.print(linha2);
 }
@@ -780,6 +807,7 @@ void publicarMQTT(
     doc["dispositivo"] = CLIENT_ID;
     doc["comando"] = comando;
     doc["estado"] = estado;
+    doc["modo"] = nomeModo(modoAtual);
 
     doc["timestamp"] =
         (uint32_t)tempoAgora_posix();
@@ -819,7 +847,10 @@ void enviarTelemetria() {
 
     doc["dispositivo"] = CLIENT_ID;
     doc["seq"] = sequencia++;
-    doc["estado"] = nomeEstado(estadoAtual);
+    doc["estado_tela1"] = nomeEstado(estadoTela[0]);
+    doc["estado_tela2"] = nomeEstado(estadoTela[1]);
+    doc["estado"] = (estadoTela[0] == estadoTela[1]) ? nomeEstado(estadoTela[0]) : "ESTADOS_DIFERENTES";
+    doc["modo"] = nomeModo(modoAtual);
     doc["rssi"] = WiFi.RSSI();
 
     doc["timestamp"] =
@@ -846,158 +877,141 @@ void aoReceberMensagemMQTT(
     const char* topico,
     const String& mensagem
 ) {
-
-    Serial.printf(
-        "Recebido em %s: %s\n",
-        topico,
-        mensagem.c_str()
-    );
-
-    if (strcmp(topico, TOPICO_SUB[0]) != 0) {
-        return;
-    }
+    Serial.printf("Recebido em %s: %s\n", topico, mensagem.c_str());
+    if (strcmp(topico, TOPICO_SUB[0]) != 0) return;
 
     JsonDocument doc;
-
-    DeserializationError erro =
-        deserializeJson(doc, mensagem);
-
+    DeserializationError erro = deserializeJson(doc, mensagem);
     if (erro) {
-
-        Serial.println(
-            "Erro ao interpretar JSON recebido."
-        );
-
+        Serial.println("Erro ao interpretar JSON recebido.");
         return;
     }
 
-    const char* comando =
-        doc["comando"] | "";
-
+    const char* comando = doc["comando"] | "";
     if (strlen(comando) == 0) {
-
-        Serial.println(
-            "Comando nao informado."
-        );
-
+        Serial.println("Comando nao informado.");
         return;
     }
 
-    executarComandoRemoto(
-        String(comando)
-    );
-}
-
-
-
-void executarComandoRemoto(
-    const String& comando
-) {
-
-// Intertravamento: bloqueia a inversao durante o movimento.
-// O comando PARAR permanece disponivel.
-
-
-if ((comando == "SUBIR" && estadoAtual == TELA_DESCENDO) ||
-    (comando == "DESCER" && estadoAtual == TELA_SUBINDO)) {
-
-
-    Serial.println("Comando bloqueado: pare a tela antes de inverter o sentido.");
-    return;
-}
-
-
-    if (comando == "DESCER") {
-
-        if (
-            estadoAtual == TELA_DESCENDO ||
-            estadoAtual == TELA_EMBAIXO
-        ) {
-            return;
+    if (strcmp(comando, "MODO") == 0) {
+        const char* modo = doc["modo"] | "";
+        if (strcmp(modo, "CONJUNTO") == 0) definirModo(MODO_CONJUNTO);
+        else if (strcmp(modo, "TELA1") == 0 || strcmp(modo, "TELA 1") == 0) definirModo(MODO_TELA1);
+        else if (strcmp(modo, "TELA2") == 0 || strcmp(modo, "TELA 2") == 0) definirModo(MODO_TELA2);
+        else if (strlen(modo) == 0) alterarModo();
+        else {
+            Serial.println("Modo MQTT desconhecido.");
+            publicarMQTT("ERRO", "MODO_INVALIDO");
         }
-
-        escreverLCD(
-            "Tela de Projecao",
-            "Descendo tela..."
-        );
-
-        telaRF.enviarBaixo(
-            ENDERECO_DA_MINHA_TELA
-        );
-
-        estadoAtual = TELA_DESCENDO;
-        proximoMovimento = TELA_SUBINDO;
-
-        inicioMovimento = millis();
-
-        publicarMQTT(
-            "DESCER",
-            "DESCENDO"
-        );
+        return;
     }
 
-    else if (comando == "SUBIR") {
+    executarComandoRemoto(String(comando));
+}
 
-        if (
-            estadoAtual == TELA_SUBINDO ||
-            estadoAtual == TELA_NO_TOPO
-        ) {
-            return;
-        }
-
-        escreverLCD(
-            "Tela de Projecao",
-            "Subindo tela..."
-        );
-
-        telaRF.enviarCima(
-            ENDERECO_DA_MINHA_TELA
-        );
-
-        estadoAtual = TELA_SUBINDO;
-        proximoMovimento = TELA_DESCENDO;
-
-        inicioMovimento = millis();
-
-        publicarMQTT(
-            "SUBIR",
-            "SUBINDO"
-        );
-    }
-
-    else if (comando == "PARAR") {
-
-        escreverLCD(
-            "Tela de Projecao",
-            "Tela parada"
-        );
-
-        telaRF.enviarParar(
-            ENDERECO_DA_MINHA_TELA
-        );
-
-        estadoAtual = TELA_PARADA;
-
-        publicarMQTT(
-            "PARAR",
-            "PARADA"
-        );
-    }
-
-    else {
-
-        Serial.println(
-            "Comando MQTT desconhecido."
-        );
+const char* nomeModo(ModoOperacao modo) {
+    switch (modo) {
+        case MODO_CONJUNTO: return "CONJUNTO";
+        case MODO_TELA1: return "TELA 1";
+        case MODO_TELA2: return "TELA 2";
+        default: return "DESCONHECIDO";
     }
 }
 
+bool telaSelecionada(uint8_t indice) {
+    return modoAtual == MODO_CONJUNTO ||
+           (modoAtual == MODO_TELA1 && indice == 0) ||
+           (modoAtual == MODO_TELA2 && indice == 1);
+}
 
+void atualizarLCDModo(const char* status) {
+    lcd.clear();
+    lcd.setCursor(0, 0);
+    lcd.print("MODO: ");
+    lcd.print(nomeModo(modoAtual));
+    lcd.setCursor(0, 1);
+    lcd.print(status);
+}
+
+void definirModo(ModoOperacao novoModo) {
+    modoAtual = novoModo;
+    Serial.printf("Modo selecionado: %s\n", nomeModo(modoAtual));
+    atualizarLCDModo("Sistema pronto");
+    publicarMQTT("MODO", nomeModo(modoAtual));
+}
+
+void alterarModo() {
+    modoAtual = (ModoOperacao)(((uint8_t)modoAtual + 1) % 3);
+    definirModo(modoAtual);
+}
+
+void enviarComandoParaTela(uint8_t indice, const char* comando) {
+    const uint8_t* endereco = (indice == 0) ? ENDERECO_DA_TELA_UM : ENDERECO_DA_TELA_DOIS;
+    if (strcmp(comando, "SUBIR") == 0) telaRF.enviarCima(endereco);
+    else if (strcmp(comando, "DESCER") == 0) telaRF.enviarBaixo(endereco);
+    else if (strcmp(comando, "PARAR") == 0) telaRF.enviarParar(endereco);
+}
+
+void executarComandoRemoto(const String& comando) {
+    if (comando != "SUBIR" && comando != "DESCER" && comando != "PARAR") {
+        Serial.println("Comando MQTT desconhecido.");
+        publicarMQTT("ERRO", "COMANDO_INVALIDO");
+        return;
+    }
+
+    bool executou = false;
+    for (uint8_t i = 0; i < 2; i++) {
+        if (!telaSelecionada(i)) continue;
+        EstadoTela estado = estadoTela[i];
+
+        if (comando == "PARAR") {
+            enviarComandoParaTela(i, "PARAR");
+            estadoTela[i] = TELA_PARADA;
+            executou = true;
+        } else if (comando == "SUBIR") {
+            if (estado == TELA_DESCENDO) {
+                Serial.printf("Tela %u: inversao bloqueada; pare antes.\n", i + 1);
+                continue;
+            }
+            if (estado == TELA_SUBINDO || estado == TELA_NO_TOPO) continue;
+            enviarComandoParaTela(i, "SUBIR");
+            estadoTela[i] = TELA_SUBINDO;
+            inicioMovimentoTela[i] = millis();
+            executou = true;
+        } else if (comando == "DESCER") {
+            if (estado == TELA_SUBINDO) {
+                Serial.printf("Tela %u: inversao bloqueada; pare antes.\n", i + 1);
+                continue;
+            }
+            if (estado == TELA_DESCENDO || estado == TELA_EMBAIXO) continue;
+            enviarComandoParaTela(i, "DESCER");
+            estadoTela[i] = TELA_DESCENDO;
+            inicioMovimentoTela[i] = millis();
+            executou = true;
+        }
+    }
+
+    if (!executou) {
+        Serial.println("Comando nao executado: telas ja estao nesse estado ou intertravamento ativo.");
+        return;
+    }
+
+    if (comando == "SUBIR") atualizarLCDModo("Subindo tela(s)...");
+    else if (comando == "DESCER") atualizarLCDModo("Descendo tela(s)...");
+    else atualizarLCDModo("Tela(s) parada(s)");
+
+    atualizarEstadoResumo();
+    publicarMQTT(comando.c_str(), comando == "PARAR" ? "PARADA" : comando.c_str());
+}
+
+void atualizarEstadoResumo() {
+    Serial.printf("Estado tela 1: %s | tela 2: %s\n", nomeEstado(estadoTela[0]), nomeEstado(estadoTela[1]));
+}
 
 bool botaoFoiPressionado(uint8_t indice, uint8_t pino) {
-    static bool ultimaLeitura[3] = {HIGH, HIGH, HIGH};
-    static bool estadoEstavel[3] = {HIGH, HIGH, HIGH};
-    static unsigned long ultimoDebounce[3] = {0, 0, 0};
+    static bool ultimaLeitura[4] = {HIGH, HIGH, HIGH, HIGH};
+    static bool estadoEstavel[4] = {HIGH, HIGH, HIGH, HIGH};
+    static unsigned long ultimoDebounce[4] = {0, 0, 0, 0};
 
     bool leitura = digitalRead(pino);
 
@@ -1022,132 +1036,48 @@ bool botaoFoiPressionado(uint8_t indice, uint8_t pino) {
 
 
 void atualizarLEDs() {
-
     unsigned long agora = millis();
-
     if (agora - ultimoPisca >= 300) {
-
         ultimoPisca = agora;
-
         estadoPisca = !estadoPisca;
     }
 
-    if (
-        estadoAtual == TELA_DESCENDO &&
-        agora - inicioMovimento >= TEMPO_CURSO_MS
-    ) {
-
-        escreverLCD(
-            "Tela de Projecao",
-            "Fim da descida"
-        );
-
-        telaRF.enviarParar(
-            ENDERECO_DA_MINHA_TELA
-        );
-
-        estadoAtual = TELA_EMBAIXO;
-        proximoMovimento = TELA_SUBINDO;
-
-        publicarMQTT(
-            "PARAR",
-            "EMBAIXO"
-        );
+    // Temporizador individual: uma tela pode terminar antes da outra.
+    for (uint8_t i = 0; i < 2; i++) {
+        if ((estadoTela[i] == TELA_DESCENDO || estadoTela[i] == TELA_SUBINDO) &&
+            agora - inicioMovimentoTela[i] >= TEMPO_CURSO_MS) {
+            bool estavaDescendo = (estadoTela[i] == TELA_DESCENDO);
+            enviarComandoParaTela(i, "PARAR");
+            estadoTela[i] = estavaDescendo ? TELA_EMBAIXO : TELA_NO_TOPO;
+            Serial.printf("Tempo de curso concluido na tela %u: %s\n", i + 1, nomeEstado(estadoTela[i]));
+            publicarMQTT("PARAR", nomeEstado(estadoTela[i]));
+        }
     }
 
-    else if (
-        estadoAtual == TELA_SUBINDO &&
-        agora - inicioMovimento >= TEMPO_CURSO_MS
-    ) {
-
-        escreverLCD(
-            "Tela de Projecao",
-            "Fim da subida"
-        );
-
-        telaRF.enviarParar(
-            ENDERECO_DA_MINHA_TELA
-        );
-
-        estadoAtual = TELA_NO_TOPO;
-        proximoMovimento = TELA_DESCENDO;
-
-        publicarMQTT(
-            "PARAR",
-            "NO_TOPO"
-        );
+    bool subindo = false, descendo = false;
+    bool todasNoTopo = true, todasEmbaixo = true;
+    for (uint8_t i = 0; i < 2; i++) {
+        if (!telaSelecionada(i)) continue;
+        subindo |= (estadoTela[i] == TELA_SUBINDO);
+        descendo |= (estadoTela[i] == TELA_DESCENDO);
+        todasNoTopo &= (estadoTela[i] == TELA_NO_TOPO);
+        todasEmbaixo &= (estadoTela[i] == TELA_EMBAIXO);
     }
 
-    switch (estadoAtual) {
-
-        case TELA_SUBINDO:
-
-            digitalWrite(
-                PINO_LED_VERMELHO,
-                estadoPisca
-            );
-
-            digitalWrite(
-                PINO_LED_VERDE,
-                LOW
-            );
-
-            break;
-
-        case TELA_DESCENDO:
-
-            digitalWrite(
-                PINO_LED_VERMELHO,
-                LOW
-            );
-
-            digitalWrite(
-                PINO_LED_VERDE,
-                estadoPisca
-            );
-
-            break;
-
-        case TELA_PARADA:
-
-            digitalWrite(
-                PINO_LED_VERMELHO,
-                LOW
-            );
-
-            digitalWrite(
-                PINO_LED_VERDE,
-                LOW
-            );
-
-            break;
-
-        case TELA_NO_TOPO:
-
-            digitalWrite(
-                PINO_LED_VERMELHO,
-                HIGH
-            );
-
-            digitalWrite(
-                PINO_LED_VERDE,
-                LOW
-            );
-
-            break;
-
-        case TELA_EMBAIXO:
-
-            digitalWrite(
-                PINO_LED_VERMELHO,
-                LOW
-            );
-
-            digitalWrite(
-                PINO_LED_VERDE,
-                HIGH
-            );
-
-            break;
+    if (subindo) {
+        digitalWrite(PINO_LED_VERMELHO, estadoPisca);
+        digitalWrite(PINO_LED_VERDE, LOW);
+    } else if (descendo) {
+        digitalWrite(PINO_LED_VERMELHO, LOW);
+        digitalWrite(PINO_LED_VERDE, estadoPisca);
+    } else if (todasNoTopo) {
+        digitalWrite(PINO_LED_VERMELHO, HIGH);
+        digitalWrite(PINO_LED_VERDE, LOW);
+    } else if (todasEmbaixo) {
+        digitalWrite(PINO_LED_VERMELHO, LOW);
+        digitalWrite(PINO_LED_VERDE, HIGH);
+    } else {
+        digitalWrite(PINO_LED_VERMELHO, LOW);
+        digitalWrite(PINO_LED_VERDE, LOW);
     }
 }
